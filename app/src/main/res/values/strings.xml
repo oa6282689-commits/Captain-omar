@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">حاسبة الكابتن</string>
+    <string name="accessibility_service_label">حاسبة الكابتن - قارئ الرحلات</string>
+    <string name="accessibility_service_desc">يقرأ سعر الرحلة والمسافة تلقائياً من تطبيقات إندرايف ودي دي وأوبر لحساب صافي سعر الكيلومتر.</string>
+</resources>
