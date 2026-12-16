@@ -99,8 +99,8 @@ class CaptainAccessibilityService : AccessibilityService() {
 
     private fun extractPrice(text: String): Double? {
         val patterns = listOf(
-            Pattern.compile("(\d+(?:\.\d+)?)\s*(?:ج\.م|جنيه|EGP|LE)", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("(?:ج\.م|EGP|LE)\s*(\d+(?:\.\d+)?)", Pattern.CASE_INSENSITIVE)
+            Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(?:ج\\.م|جنيه|EGP|LE)", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("(?:ج\\.م|EGP|LE)\\s*(\\d+(?:\\.\\d+)?)", Pattern.CASE_INSENSITIVE)
         )
         val prices = mutableListOf<Double>()
         for (pattern in patterns) {
@@ -115,8 +115,8 @@ class CaptainAccessibilityService : AccessibilityService() {
     }
 
     private fun extractTotalDistanceKm(text: String): Double? {
-        val kmPattern = Pattern.compile("(\d+(?:\.\d+)?)\s*(?:كم|كيلو|km)", Pattern.CASE_INSENSITIVE)
-        val meterPattern = Pattern.compile("(\d+(?:\.\d+)?)\s*(?:متر|م|m)(?!\w)", Pattern.CASE_INSENSITIVE)
+        val kmPattern = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(?:كم|كيلو|km)", Pattern.CASE_INSENSITIVE)
+        val meterPattern = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(?:متر|م|m)(?!\\w)", Pattern.CASE_INSENSITIVE)
 
         val distances = mutableListOf<Double>()
 
