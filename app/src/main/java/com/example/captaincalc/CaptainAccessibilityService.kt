@@ -31,6 +31,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.Locale
 import java.util.regex.Pattern
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -46,6 +47,7 @@ class CaptainAccessibilityService : AccessibilityService() {
     private var appBadgeView: TextView? = null
     private var rateTextView: TextView? = null
     private var detailsTextView: TextView? = null
+    private var suggestTextView: TextView? = null
     private var cardBackground: GradientDrawable? = null
 
     private val handler = Handler(Looper.getMainLooper())
@@ -131,12 +133,14 @@ class CaptainAccessibilityService : AccessibilityService() {
         val distances = if (pkgName == "sinet.startup.inDriver") rawDistances.distinct() else rawDistances
         if (distances.isEmpty()) return
 
+        val prefsKey = getPrefsKey()
+
         if (distances.size >= 2) {
             val pickupKm = distances[0]
             val tripKm = distances[1]
             if (pickupKm + tripKm > 0.2) {
                 cancelPendingOcr()
-                val sig = "$pkgName-$price-$pickupKm-$tripKm"
+                val sig = "$pkgName-$price-$pickupKm-$tripKm-$prefsKey"
                 if (sig != lastRenderedSignature) {
                     lastRenderedSignature = sig
                     calculateAndDisplay(pkgName, price, pickupKm, tripKm, statusMessage = null)
@@ -157,7 +161,7 @@ class CaptainAccessibilityService : AccessibilityService() {
 
         val knownTripKm = cachedTripKm
         if (knownTripKm != null) {
-            val sig = "$offerKey-$knownTripKm"
+            val sig = "$offerKey-$knownTripKm-$prefsKey"
             if (sig != lastRenderedSignature) {
                 lastRenderedSignature = sig
                 calculateAndDisplay(pkgName, price, pickupKm, knownTripKm, statusMessage = null)
@@ -293,7 +297,7 @@ class CaptainAccessibilityService : AccessibilityService() {
 
         if (tripKm != null && tripKm in 0.2..200.0) {
             cachedTripKm = tripKm
-            lastRenderedSignature = "$offerKey-$tripKm"
+            lastRenderedSignature = "$offerKey-$tripKm-${getPrefsKey()}"
             calculateAndDisplay(pkgName, price, pickupKm, tripKm, statusMessage = null)
         } else if (ocrAttempts < 3) {
             scheduleMapOcr(pkgName, price, pickupKm, offerKey)
@@ -530,6 +534,11 @@ class CaptainAccessibilityService : AccessibilityService() {
         pendingOcrRunnable = null
     }
 
+    private fun getPrefsKey(): String {
+        val prefs = getSharedPreferences("captain_prefs", Context.MODE_PRIVATE)
+        return "${prefs.getFloat("min_good_rate", 8.5f)}-${prefs.getFloat("fuel_per_km", 0f)}-${prefs.getFloat("comm_indrive", 10f)}-${prefs.getFloat("comm_didi", 15f)}-${prefs.getFloat("comm_uber", 20f)}"
+    }
+
     private fun collectTexts(node: AccessibilityNodeInfo?, list: MutableSet<String>) {
         if (node == null) return
         val txt = node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
@@ -626,7 +635,8 @@ class CaptainAccessibilityService : AccessibilityService() {
             else -> "رحلة" to 0.0
         }
 
-        val afterCommission = grossPrice * (1.0 - (commissionPercent / 100.0))
+        val commissionFactor = 1.0 - (commissionPercent / 100.0)
+        val afterCommission = grossPrice * commissionFactor
 
         if (floatingView == null) {
             createFloatingCard()
@@ -643,6 +653,7 @@ class CaptainAccessibilityService : AccessibilityService() {
                 pickupKm,
                 statusMessage ?: "جاري الحساب..."
             )
+            suggestTextView?.visibility = View.GONE
             floatingView?.visibility = View.VISIBLE
             return
         }
@@ -668,6 +679,22 @@ class CaptainAccessibilityService : AccessibilityService() {
             tripKm,
             totalKm
         )
+
+        if (commissionFactor > 0.01) {
+            val rawMinAsk = (totalKm * (minGoodRate + fuelPerKm)) / commissionFactor
+            val minAskPrice = ceil(rawMinAsk - 1e-6).toInt().coerceAtLeast(1)
+            val gap = ceil(minAskPrice - grossPrice - 1e-6).toInt()
+            suggestTextView?.text = if (netRatePerKm >= minGoodRate) {
+                "ممتاز ✓ | الحد الأدنى: $minAskPrice ج"
+            } else if (gap > 0) {
+                "اطلب على الأقل: $minAskPrice ج (+$gap ج)"
+            } else {
+                "اطلب على الأقل: $minAskPrice ج"
+            }
+            suggestTextView?.visibility = View.VISIBLE
+        } else {
+            suggestTextView?.visibility = View.GONE
+        }
         floatingView?.visibility = View.VISIBLE
     }
 
@@ -727,11 +754,30 @@ class CaptainAccessibilityService : AccessibilityService() {
             setPadding(0, 8, 0, 0)
         }
 
+        suggestTextView = TextView(this).apply {
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            setPadding(18, 6, 18, 6)
+            background = GradientDrawable().apply {
+                cornerRadius = 14f
+                setColor(Color.parseColor("#44000000"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = 10
+            }
+            visibility = View.GONE
+        }
+
         topRow.addView(appBadgeView)
         topRow.addView(rateTextView)
         topRow.addView(closeBtn)
         container.addView(topRow)
         container.addView(detailsTextView)
+        container.addView(suggestTextView)
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
